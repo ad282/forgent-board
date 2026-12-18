@@ -119,6 +119,10 @@ tr.row.hide{display:none}
 .ut th{text-align:left;font-weight:600;color:var(--sub);font-size:12px;padding:4px}
 .ut td{padding:4px}
 .ut input:not([type=checkbox]),.ut select{width:100%;padding:6px;border:1px solid var(--line);border-radius:6px;font-family:inherit;font-size:13px}
+.contract{font-size:13px;color:var(--sub);margin:10px 2px 16px}
+.plan{font-size:12.5px;margin:2px 0 6px}
+.pl{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;margin-right:4px;background:#eef1f5;color:#3a4656}
+.pl-growth{background:#fdebd9;color:#b4561a}.pl-scale{background:#f9dcdc;color:#a32a2a}.pl-starter{background:#e3ecfb;color:#24509e}
 .loading{padding:60px;text-align:center;color:var(--sub)}
 .modal{position:fixed;inset:0;background:rgba(15,25,40,.45);display:none;align-items:flex-start;justify-content:center;z-index:50;overflow:auto;padding:40px 12px}
 .modal.on{display:flex}
@@ -150,13 +154,22 @@ tr.row.hide{display:none}
 <div class="modal" id="modal"><div class="box" id="mbox"></div></div>
 
 <script>
-var DATA = null, SETTINGS = null, USERS = [];
+var DATA = null, SETTINGS = null, USERS = [], RESIDENTS = [];
 var STAGE = {
-  done:{l:'完成・運用中',c:'#1f9d6b'}, parallel:{l:'お客様が使い始めた（並行稼働）',c:'#45b98a'},
-  proto:{l:'試しに動く（試作・テスト）',c:'#2f6fde'}, doing:{l:'作っている',c:'#7aa2ec'},
-  plan:{l:'やり方が決まった',c:'#a9c1f0'}, study:{l:'調べている・考えている',c:'#cfd8e6'},
-  todo:{l:'まだ手をつけていない',c:'#e3e6eb'}, wait:{l:'お客様の返事待ちで止まっている',c:'#e8a33a'}
+  done:{l:'完成・運用中',c:'#1f9d6b'}, parallel:{l:'並行稼働（お客様が利用開始）',c:'#45b98a'},
+  proto:{l:'試作・テスト',c:'#2f6fde'}, doing:{l:'開発中',c:'#7aa2ec'},
+  plan:{l:'方針決定',c:'#a9c1f0'}, study:{l:'調査・設計',c:'#cfd8e6'},
+  todo:{l:'未着手',c:'#e3e6eb'}, wait:{l:'お客様確認待ちで停止',c:'#e8a33a'}
 };
+/* 料金プラン（ご提案資料 p28）：週の常駐日数 × 1日5時間 */
+var PLANS = {
+  starter:{l:'スターター', fee:15, days:1},
+  growth:{l:'グロース', fee:30, days:2},
+  scale:{l:'スケール', fee:50, days:4}
+};
+function planOf(c){ return PLANS[c.plan] || PLANS.starter; }
+function planText(c){ var p = planOf(c); return p.l+'プラン（月'+p.fee+'万円・週'+p.days+'日常駐）'; }
+var BADGE = {cut:'業務効率化', neu:'新規構築'};
 var STAGE_ORDER = ['done','parallel','proto','doing','plan','study','todo','wait'];
 var BASIS = {measured:'実測',felt:'体感',estimate:'見込み',unknown:'未確認'};
 
@@ -255,12 +268,12 @@ function alertsOf(c){
   if (c.error) return [{k:'red',t:'シートを読めません（共有されていない可能性）'}];
   if (c.rep && c.rep.daysSince != null && c.rep.daysSince >= 14) a.push({k:'red',t:'最後の常駐から'+c.rep.daysSince+'日たっています'});
   if (c.req && c.req.overdue) a.push({k:'red',t:'期限を過ぎた確認事項が'+c.req.overdue+'件あります'});
-  if (c.req && c.req.waitingCustomer > 5) a.push({k:'amber',t:'お客様の返事待ちが'+c.req.waitingCustomer+'件（5件を超えると作業が止まりやすい）'});
-  if (c.neu && c.neu.stages && c.neu.stages.wait) a.push({k:'amber',t:'お客様待ちで止まっている作業が'+c.neu.stages.wait+'件'});
+  if (c.req && c.req.waitingCustomer > 5) a.push({k:'amber',t:'お客様確認待ちが'+c.req.waitingCustomer+'件（5件を超えると作業が止まりやすい）'});
+  if (c.neu && c.neu.stages && c.neu.stages.wait) a.push({k:'amber',t:'お客様確認待ちで止まっている構築が'+c.neu.stages.wait+'件'});
   var cw = c.cut && c.cut.rows ? c.cut.rows.filter(function(r){return r.stage==='wait';}).length : 0;
-  if (cw) a.push({k:'amber',t:'お客様待ちで止まっている業務が'+cw+'件'});
+  if (cw) a.push({k:'amber',t:'お客様確認待ちで止まっている業務が'+cw+'件'});
   if (c.cut && c.cut.total.saved > 0 && c.cut.total.measuredShare === 0) a.push({k:'amber',t:'削減時間はまだ「体感・見込み」のみ（実測なし）'});
-  if (!a.length) a.push({k:'ok',t:'大きな止まりはありません'});
+  if (!a.length) a.push({k:'ok',t:'大きな問題はありません'});
   return a;
 }
 function hasCut(c){ return c.cut && c.cut.rows && c.cut.rows.length; }
@@ -278,13 +291,16 @@ function renderHome(){
     if (c.rep){ mDays+=c.rep.monthDays; mHours+=c.rep.monthHours; }
   });
   var gap = Math.max(0, now-after);
+  var fee = 0, planDays = 0, pc = {};
+  cs.forEach(function(c){ var p = planOf(c); fee += p.fee; planDays += p.days*4; pc[p.l] = (pc[p.l]||0)+1; });
   var html = '';
   html += '<div class="grid kpis">'
-    + kpi('今、毎月へらせている時間', h(saved)+'<small>時間/月</small>', '年間にすると '+h(saved*12)+' 時間（従来 '+h(before)+'h → 現在 '+h(now)+'h）')
-    + kpi('完了時までのギャップ', h(gap)+'<small>時間/月</small>', '完了時の見込み '+h(after)+'h/月まで。見込みの '+pct(target? saved/target:0)+' まで来ています')
-    + kpi('新しく作っている仕組み', newDone+'<small>/ '+newCnt+' 件 完成</small>', 'お客様が使い始めたもの（並行稼働含む）'+newUse+'件')
-    + kpi('お客様の返事待ち', wait+'<small>件</small>', '今月の常駐 '+mDays+'日・'+h(mHours)+'時間（全案件）')
+    + kpi('月間削減時間（全案件）', h(saved)+'<small>時間/月</small>', '年間換算 '+h(saved*12)+'時間。従来 '+h(before)+'h → 現在 '+h(now)+'h')
+    + kpi('目標までの残り削減時間', h(gap)+'<small>時間/月</small>', '完了時の目標は '+h(after)+'h/月。目標削減時間の '+pct(target? saved/target:0)+' を達成')
+    + kpi('新規構築の完成数', newDone+'<small>/ '+newCnt+' 件</small>', 'お客様が利用開始（並行稼働を含む）'+newUse+'件')
+    + kpi('お客様確認待ち', wait+'<small>件</small>', '今月の常駐 '+mDays+'日・'+h(mHours)+'時間（契約上の目安 月'+planDays+'日）')
     + '</div>';
+  html += '<div class="contract">契約中 <b>'+cs.length+'案件</b>（'+Object.keys(pc).map(function(k){return k+' '+pc[k];}).join('・')+'）　月額合計 <b>'+fee+'万円</b>（税抜）</div>';
   html += howto();
   html += '<h2>案件ごとの状況 <span class="muted small">（カードを押すと詳しく見られます）</span></h2>';
   html += '<div class="grid clients">' + cs.map(card).join('') + '</div>';
@@ -293,46 +309,53 @@ function renderHome(){
 function kpi(l,v,n){ return '<div class="card kpi"><div class="lbl">'+l+'</div><div class="val">'+v+'</div><div class="note">'+n+'</div></div>'; }
 function howto(){
   return '<details class="card howto"><summary>この画面の見方（はじめての方へ）</summary><div class="cols">'
-   + '<div><b>Forgentの成果は2種類あります</b><dl>'
-   + '<dt><span class="type cut">時間でみる</span> 今ある業務をAIで速くする</dt><dd>お客様がこれまで手でやっていた業務を、AIで短くします。<b>従来</b>（AI化の前にかかっていた時間）と<b>現在</b>（今かかっている時間）の差が「へらせた時間」です。<b>完了時</b>（キックオフで話した、AI化したときの想定）と現在の差が「残りのギャップ」です。</dd>'
-   + '<dt><span class="type new">できあがりでみる</span> 今までなかった仕組みを新しく作る</dt><dd>ダッシュボードなど、これまで無かったものを作ります。時間ではなく「どこまでできたか」（調べている→やり方が決まった→作っている→試しに動く→使い始めた→完成）で見ます。</dd>'
-   + '</dl><p class="small muted">1つのお客様で両方を進めていることもあります。その場合は両方を並べて表示します。</p></div>'
-   + '<div><b>数字の確からしさ（根拠）</b><dl>'
-   + '<dt><span class="chip measured">実測</span></dt><dd>実際に測った数字。いちばん確か。</dd>'
-   + '<dt><span class="chip felt">体感</span></dt><dd>お客様の担当者さまの感覚の数字。</dd>'
-   + '<dt><span class="chip estimate">見込み</span></dt><dd>キックオフの話や似た業務からの想定。あとで実測に入れ替えます。</dd>'
-   + '</dl><p class="small muted">数字は常駐メンバーが更新する各案件の「進捗共有シート」から自動で読んでいます。このボードから数字は変えられません。直すときは各シートを直してください。</p></div>'
+   + '<div><b>成果は2種類で評価します</b><dl>'
+   + '<dt><span class="type cut">業務効率化</span> 既存業務のAI化（削減時間で評価）</dt><dd>お客様がこれまで手作業で行っていた業務をAIで短くします。<br>'
+   + '<b>削減時間</b> ＝ 従来の業務時間 − 現在の業務時間<br>'
+   + '<b>残り削減時間</b> ＝ 現在の業務時間 − 完了時の業務時間（キックオフで決めた目標）<br>'
+   + '<b>目標達成率</b> ＝ 削減時間 ÷ 目標削減時間（従来 − 完了時）</dd>'
+   + '<dt><span class="type new">新規構築</span> これまでなかった仕組みを作る（進捗で評価）</dt><dd>ダッシュボードなど、これまで無かったものを作ります。時間ではなく、どの段階まで進んだか（調査・設計 → 方針決定 → 開発中 → 試作・テスト → 並行稼働 → 完成）で評価します。</dd>'
+   + '</dl><p class="small muted">1社で両方を進めている場合は、両方を並べて表示します。</p></div>'
+   + '<div><b>数字の根拠</b><dl>'
+   + '<dt><span class="chip measured">実測</span></dt><dd>実際に測った数字。最も確かです。</dd>'
+   + '<dt><span class="chip felt">体感</span></dt><dd>お客様のご担当者の感覚による数字。</dd>'
+   + '<dt><span class="chip estimate">見込み</span></dt><dd>キックオフの内容や類似業務からの想定。実測が出たら入れ替えます。</dd>'
+   + '</dl><b>契約プラン</b><p class="small" style="margin:4px 0">スターター 月15万円（週1日常駐）／グロース 月30万円（週2日）／スケール 月50万円（週4日）。いずれも1日5時間。</p>'
+   + '<p class="small muted">数字は常駐員が更新する各案件の「進捗共有シート」から自動で読み込んでいます。このボードでは数字を変更できません。修正は各シートで行ってください。</p></div>'
    + '</div></details>';
 }
 function card(c){
   var s = '<div class="card cc" onclick="go(\''+esc(c.id)+'\')">';
   s += '<div class="top"><div class="name">'+esc(c.name)+'</div>';
-  if (hasCut(c)) s += '<span class="type cut">時間でみる</span>';
-  if (hasNew(c)) s += '<span class="type new">できあがりでみる</span>';
+  if (hasCut(c)) s += '<span class="type cut">'+BADGE.cut+'</span>';
+  if (hasNew(c)) s += '<span class="type new">'+BADGE.neu+'</span>';
   s += '</div>';
+  var p = planOf(c);
+  s += '<div class="plan"><span class="pl pl-'+esc(c.plan||'starter')+'">'+p.l+'</span> 月'+p.fee+'万円・週'+p.days+'日常駐'
+    + (c.rep ? '　<span class="muted">今月の常駐 <b style="color:var(--ink)">'+c.rep.monthDays+'日</b> ／ 目安 '+(p.days*4)+'日</span>' : '') + '</div>';
   var who = [];
-  if (c.resident) who.push('常駐 '+esc(c.resident));
+  if (c.resident) who.push('常駐員 '+esc(c.resident));
   if (c.director) who.push('ディレクター '+esc(c.director));
   if (c.rep && c.rep.lastDate) who.push('最終常駐 '+md(c.rep.lastDate)+'（'+c.rep.daysSince+'日前）');
   if (who.length) s += '<div class="who">'+who.join('　')+'</div>';
   if (c.error){ s += '<div class="err">'+esc(c.error)+'</div></div>'; return s; }
   if (hasCut(c)){
     var t = c.cut.total;
-    s += '<div class="sec"><div class="hd"><span class="type cut">時間でみる</span><span class="small muted">今ある業務のAI化</span></div>'
-      + '<div style="display:flex;gap:18px;flex-wrap:wrap"><div><div class="small muted">へらせた時間</div><div class="big">'+h(t.saved)+'<small>h/月</small></div></div>'
-      + '<div><div class="small muted">完了時までのギャップ</div><div class="big">'+h(t.gap)+'<small>h/月</small></div></div>'
-      + '<div><div class="small muted">見込みに対して</div><div class="big">'+pct(t.progress)+'</div></div></div>'
+    s += '<div class="sec"><div class="hd"><span class="type cut">'+BADGE.cut+'</span><span class="small muted">既存業務のAI化</span></div>'
+      + '<div style="display:flex;gap:18px;flex-wrap:wrap"><div><div class="small muted">削減時間</div><div class="big">'+h(t.saved)+'<small>h/月</small></div></div>'
+      + '<div><div class="small muted">残り削減時間</div><div class="big">'+h(t.gap)+'<small>h/月</small></div></div>'
+      + '<div><div class="small muted">目標達成率</div><div class="big">'+pct(t.progress)+'</div></div></div>'
       + bar3(t) + '</div>';
   }
   if (hasNew(c)){
     var n = c.neu;
-    s += '<div class="sec"><div class="hd"><span class="type new">できあがりでみる</span><span class="small muted">新しい仕組みづくり</span></div>'
+    s += '<div class="sec"><div class="hd"><span class="type new">'+BADGE.neu+'</span><span class="small muted">新しい仕組みの構築</span></div>'
       + '<div style="display:flex;gap:18px;flex-wrap:wrap"><div><div class="small muted">完成</div><div class="big">'+n.done+'<small>/ '+n.count+'件</small></div></div>'
-      + '<div><div class="small muted">試しに動く以上</div><div class="big">'+(n.stages.proto+n.stages.parallel+n.stages.done)+'<small>件</small></div></div>'
-      + '<div><div class="small muted">全体の進み具合</div><div class="big">'+pct(n.progress)+'</div></div></div>'
+      + '<div><div class="small muted">試作・テスト以上</div><div class="big">'+(n.stages.proto+n.stages.parallel+n.stages.done)+'<small>件</small></div></div>'
+      + '<div><div class="small muted">進捗率</div><div class="big">'+pct(n.progress)+'</div></div></div>'
       + stagebar(n.stages, n.count) + '</div>';
   }
-  if (c.req) s += '<div class="small muted">お客様の返事待ち <b style="color:var(--ink)">'+c.req.waitingCustomer+'件</b>　こちらの宿題 <b style="color:var(--ink)">'+c.req.ourOpen+'件</b></div>';
+  if (c.req) s += '<div class="small muted">お客様確認待ち <b style="color:var(--ink)">'+c.req.waitingCustomer+'件</b>　ExKey対応待ち <b style="color:var(--ink)">'+c.req.ourOpen+'件</b></div>';
   s += '<div class="alerts">'+alertsOf(c).map(function(a){return '<div class="al '+a.k+'">'+esc(a.t)+'</div>';}).join('')+'</div>';
   return s + '</div>';
 }
@@ -344,9 +367,9 @@ function bar3(t){
     + '<i style="width:'+w1+'%;background:#2f6fde"></i>'
     + '<i style="width:'+w2+'%;background:#9fd8bf"></i>'
     + '<i style="width:'+w3+'%;background:#cfd5de"></i>'
-    + '</div><div class="legend"><span><span class="dot" style="background:#2f6fde"></span>へらせた '+h(t.saved)+'h</span>'
-    + '<span><span class="dot" style="background:#9fd8bf"></span>これから減らす '+h(t.gap)+'h</span>'
-    + '<span><span class="dot" style="background:#cfd5de"></span>完了後も人が担う '+h(t.after)+'h</span>'
+    + '</div><div class="legend"><span><span class="dot" style="background:#2f6fde"></span>削減済み '+h(t.saved)+'h</span>'
+    + '<span><span class="dot" style="background:#9fd8bf"></span>残り削減時間 '+h(t.gap)+'h</span>'
+    + '<span><span class="dot" style="background:#cfd5de"></span>完了後の業務時間 '+h(t.after)+'h</span>'
     + '<span>（従来 '+h(t.before)+'h → 現在 '+h(t.now)+'h → 完了時 '+h(t.after)+'h）</span></div></div>';
 }
 function stagebar(st, n){
@@ -364,32 +387,35 @@ function sentence(c){
   var p = [];
   if (hasCut(c)){
     var t = c.cut.total;
-    p.push('今ある業務のAI化で、毎月 <b>'+h(t.saved)+'時間</b> へっています（従来 '+h(t.before)+'時間 → 現在 '+h(t.now)+'時間）。キックオフで想定した完了時（'+h(t.after)+'時間）まで、あと <b>'+h(t.gap)+'時間</b> です。');
+    p.push('既存業務のAI化で、月 <b>'+h(t.saved)+'時間</b> を削減しています（従来 '+h(t.before)+'時間 → 現在 '+h(t.now)+'時間）。キックオフで決めた完了時の目標（'+h(t.after)+'時間）まで、残り削減時間は <b>'+h(t.gap)+'時間</b> です（目標達成率 '+pct(t.progress)+'）。');
   }
   if (hasNew(c)){
     var n = c.neu;
-    p.push('新しい仕組みづくりは '+n.count+'件のうち <b>'+n.done+'件が完成</b>、'+(n.stages.proto+n.stages.parallel)+'件が試しに動く段階です（全体の進み具合 '+pct(n.progress)+'）。');
+    p.push('新規構築は '+n.count+'件のうち <b>'+n.done+'件が完成</b>、'+(n.stages.proto+n.stages.parallel)+'件が試作・テスト／並行稼働の段階です（進捗率 '+pct(n.progress)+'）。');
   }
-  if (c.req) p.push('お客様の返事待ちは <b>'+c.req.waitingCustomer+'件</b>'+(c.req.overdue?'（うち期限切れ '+c.req.overdue+'件）':'')+'、こちらの宿題は '+c.req.ourOpen+'件です。');
-  if (c.rep && c.rep.lastDate) p.push('最後の常駐は '+md(c.rep.lastDate)+'（'+c.rep.daysSince+'日前）、今月は '+c.rep.monthDays+'日・'+h(c.rep.monthHours)+'時間です。');
+  if (c.req) p.push('お客様確認待ちは <b>'+c.req.waitingCustomer+'件</b>'+(c.req.overdue?'（うち期限切れ '+c.req.overdue+'件）':'')+'、ExKey対応待ちは '+c.req.ourOpen+'件です。');
+  var pl = planOf(c);
+  p.push('契約は'+planText(c)+'。'+(c.rep && c.rep.lastDate ? '最後の常駐は '+md(c.rep.lastDate)+'（'+c.rep.daysSince+'日前）、今月の常駐は '+c.rep.monthDays+'日・'+h(c.rep.monthHours)+'時間です（目安 月'+(pl.days*4)+'日）。' : ''));
   return p.join('<br>');
 }
 function renderDetail(c){
   var s = '<div class="back"><button class="btn" onclick="go(\'\')">← 全案件に戻る</button></div>';
   s += '<div class="dh"><h2>'+esc(c.name)+'</h2>';
-  if (hasCut(c)) s += '<span class="type cut">時間でみる</span>';
-  if (hasNew(c)) s += '<span class="type new">できあがりでみる</span>';
+  if (hasCut(c)) s += '<span class="type cut">'+BADGE.cut+'</span>';
+  if (hasNew(c)) s += '<span class="type new">'+BADGE.neu+'</span>';
+  s += '<span class="pl pl-'+esc(c.plan||'starter')+'">'+planOf(c).l+'</span>';
+  if (c.resident) s += '<span class="small muted">常駐員 '+esc(c.resident)+'</span>';
   if (c.sheetUrl) s += '<a class="small" href="'+esc(c.sheetUrl)+'" target="_blank">元のスプレッドシートを開く ↗</a>';
   s += '</div>';
   if (c.error){ document.getElementById('app').innerHTML = s+'<div class="err" style="margin-top:12px">'+esc(c.error)+'</div>'; return; }
   s += '<div class="summary">'+sentence(c)+'</div>';
   s += '<div class="alerts" style="flex-direction:row;flex-wrap:wrap">'+alertsOf(c).map(function(a){return '<div class="al '+a.k+'">'+esc(a.t)+'</div>';}).join('')+'</div>';
   var tabs = [];
-  if (hasCut(c)) tabs.push(['cut','AI化でへらした時間']);
-  if (hasNew(c)) tabs.push(['new','新しく作っている仕組み']);
-  tabs.push(['req','お客様への確認・宿題']);
-  tabs.push(['rep','常駐の記録']);
-  if (c.skipped && c.skipped.length) tabs.push(['skip','やらないと決めたこと']);
+  if (hasCut(c)) tabs.push(['cut','削減時間（業務効率化）']);
+  if (hasNew(c)) tabs.push(['new','新規構築の進捗']);
+  tabs.push(['req','確認事項・対応待ち']);
+  tabs.push(['rep','常駐レポート']);
+  if (c.skipped && c.skipped.length) tabs.push(['skip','対象外とした業務']);
   if (!tabs.some(function(t){return t[0]===TAB;})) TAB = tabs[0][0];
   s += '<div class="tabs">'+tabs.map(function(t){return '<div class="tab'+(t[0]===TAB?' on':'')+'" onclick="TAB=\''+t[0]+'\';route()">'+t[1]+'</div>';}).join('')+'</div>';
   s += '<div class="panel">';
@@ -404,20 +430,20 @@ function renderDetail(c){
 function cutPanel(c){
   var t = c.cut.total;
   var s = '<div class="three">'
-    + '<div class="card"><div class="small muted">へらせた時間（従来 − 現在）</div><div class="big">'+h(t.saved)+'<small>h/月</small></div><div class="small muted">年間 '+h(t.yearSaved)+'時間</div></div>'
-    + '<div class="card"><div class="small muted">完了時までのギャップ（現在 − 完了時）</div><div class="big">'+h(t.gap)+'<small>h/月</small></div><div class="small muted">見込みの削減 '+h(t.target)+'h のうち '+pct(t.progress)+' 達成</div></div>'
+    + '<div class="card"><div class="small muted">削減時間（従来 − 現在）</div><div class="big">'+h(t.saved)+'<small>h/月</small></div><div class="small muted">年間 '+h(t.yearSaved)+'時間</div></div>'
+    + '<div class="card"><div class="small muted">残り削減時間（現在 − 完了時）</div><div class="big">'+h(t.gap)+'<small>h/月</small></div><div class="small muted">目標削減時間 '+h(t.target)+'h のうち '+pct(t.progress)+' を達成</div></div>'
     + '<div class="card"><div class="small muted">数字の根拠（業務数）</div><div style="margin-top:4px">'
     + ['measured','felt','estimate','unknown'].map(function(k){return '<span class="chip '+k+'">'+BASIS[k]+' '+(t.basisCount[k]||0)+'</span> ';}).join('')
-    + '</div><div class="small muted" style="margin-top:4px">へらせた時間のうち実測 '+pct(t.measuredShare)+'</div></div></div>';
+    + '</div><div class="small muted" style="margin-top:4px">削減時間のうち実測分 '+pct(t.measuredShare)+'</div></div></div>';
   var max = Math.max.apply(null, c.cut.cats.map(function(b){return b.before;}).concat([0.01]));
   s += '<h3 style="margin-top:14px">業務のまとまりごと</h3><div>';
   c.cut.cats.forEach(function(b){
-    s += '<div style="margin:10px 0 2px;font-weight:600;font-size:13px">'+esc(b.name)+' <span class="small muted">へらせた '+h(b.saved)+'h ／ ギャップ '+h(b.gap)+'h</span></div>'
+    s += '<div style="margin:10px 0 2px;font-weight:600;font-size:13px">'+esc(b.name)+' <span class="small muted">削減 '+h(b.saved)+'h ／ 残り '+h(b.gap)+'h</span></div>'
       + hb('従来', b.before, max, '#cfd5de') + hb('現在', b.now, max, '#9ab8ef') + hb('完了時', b.after, max, '#1f9d6b');
   });
   s += '</div>';
   s += '<h3 style="margin-top:18px">業務ごとの一覧 <span class="small muted">（まとまりの行を押すと開閉）</span></h3>';
-  s += '<div style="overflow-x:auto"><table><thead><tr><th>業務</th><th class="n">従来</th><th class="n">現在</th><th class="n">完了時</th><th class="n">へらせた</th><th class="n">ギャップ</th><th>進み具合</th><th>根拠</th><th class="hide-sp">状態</th></tr></thead><tbody>';
+  s += '<div style="overflow-x:auto"><table><thead><tr><th>業務</th><th class="n">従来</th><th class="n">現在</th><th class="n">完了時</th><th class="n">削減時間</th><th class="n">残り</th><th>達成率</th><th>根拠</th><th class="hide-sp">状態</th></tr></thead><tbody>';
   c.cut.cats.forEach(function(b, i){
     s += '<tr class="cat" onclick="toggleCat('+i+')"><td>▸ '+esc(b.name)+' <span class="small muted">'+b.rows+'業務</span></td><td class="n">'+h(b.before)+'</td><td class="n">'+h(b.now)+'</td><td class="n">'+h(b.after)+'</td><td class="n">'+h(b.saved)+'</td><td class="n">'+h(b.gap)+'</td><td><div class="pbar"><i style="width:'+pct(b.progress)+'"></i></div></td><td></td><td class="hide-sp"></td></tr>';
     c.cut.rows.filter(function(r){return r.cat===b.name;}).forEach(function(r){
@@ -429,7 +455,7 @@ function cutPanel(c){
         + '<td><span class="chip '+bk+'">'+esc(r.basis||'未確認')+'</span></td><td class="hide-sp"><span class="chip">'+esc(r.status||'—')+'</span></td></tr>';
     });
   });
-  s += '</tbody></table></div><p class="small muted">単位はすべて「時間/月」。「現在」は今のやり方での時間で、試しの段階でも新しいやり方で回し始めたら下がります。</p>';
+  s += '</tbody></table></div><p class="small muted">単位はすべて「時間/月」。「現在」は今のやり方での業務時間で、検証・テスト段階でも新しいやり方で回し始めたら更新します。</p>';
   return s;
 }
 function hb(l, v, max, col){ return '<div class="hbar"><span class="muted">'+l+'</span><div><div class="t" style="width:'+Math.max(0.5, v/max*100)+'%;background:'+col+'"></div></div><span class="n">'+h(v)+'h</span></div>'; }
@@ -438,12 +464,12 @@ function newPanel(c){
   var n = c.neu;
   var s = '<div class="three">'
     + '<div class="card"><div class="small muted">完成・運用中</div><div class="big">'+n.done+'<small>/ '+n.count+'件</small></div></div>'
-    + '<div class="card"><div class="small muted">試しに動く・使い始めた</div><div class="big">'+(n.stages.proto+n.stages.parallel)+'<small>件</small></div></div>'
-    + '<div class="card"><div class="small muted">全体の進み具合</div><div class="big">'+pct(n.progress)+'</div><div class="small muted">段階ごとの目安（決まった25%・作っている45%・試作70%・並行85%・完成100%）の平均</div></div></div>';
-  if (n.expectHours > 0) s += '<p class="small" style="margin:4px 0 10px">参考：これらが完成して使われると、毎月およそ <b>'+h(n.expectHours)+'時間</b> の手作業がへる見込みです（キックオフ時の想定。上の「へらせた時間」には入れていません）。</p>';
+    + '<div class="card"><div class="small muted">試作・テスト／並行稼働</div><div class="big">'+(n.stages.proto+n.stages.parallel)+'<small>件</small></div></div>'
+    + '<div class="card"><div class="small muted">進捗率</div><div class="big">'+pct(n.progress)+'</div><div class="small muted">段階ごとの目安（方針決定25%・開発中45%・試作70%・並行稼働85%・完成100%）の平均</div></div></div>';
+  if (n.expectHours > 0) s += '<p class="small" style="margin:4px 0 10px">参考：これらが完成して使われると、月およそ <b>'+h(n.expectHours)+'時間</b> の業務時間を削減できる見込みです（キックオフ時の想定。「削減時間」の集計には含めていません）。</p>';
   s += stagebar(n.stages, n.count);
   if (n.cats.length > 1){
-    s += '<h3 style="margin-top:16px">テーマごと</h3><table><thead><tr><th>テーマ</th><th class="n">件数</th><th class="n">完成</th><th>進み具合</th></tr></thead><tbody>';
+    s += '<h3 style="margin-top:16px">テーマごと</h3><table><thead><tr><th>テーマ</th><th class="n">件数</th><th class="n">完成</th><th>進捗率</th></tr></thead><tbody>';
     n.cats.forEach(function(b){ s += '<tr><td>'+esc(b.name)+'</td><td class="n">'+b.count+'</td><td class="n">'+b.done+'</td><td><div class="pbar"><i style="width:'+pct(b.progress)+'"></i></div> <span class="small muted">'+pct(b.progress)+'</span></td></tr>'; });
     s += '</tbody></table>';
   }
@@ -466,8 +492,8 @@ function reqPanel(c){
       + (x.overdue?' <span class="al red" style="display:inline">期限切れ</span>':'')
       + '</div>'+(x.answer?'<div class="memo" onclick="this.classList.toggle(\'open\')">'+esc(x.answer)+'</div>':'')+'</div>';
   };
-  return '<div class="two req"><div><h3>お客様の返事待ち・対応待ち（'+cust.length+'件）</h3>'+(cust.map(one).join('')||'<p class="muted">ありません</p>')+'</div>'
-    + '<div><h3>こちら（ExKey）の宿題（'+ours.length+'件）</h3>'+(ours.map(one).join('')||'<p class="muted">ありません</p>')+'</div></div>'
+  return '<div class="two req"><div><h3>お客様確認待ち（'+cust.length+'件）</h3>'+(cust.map(one).join('')||'<p class="muted">ありません</p>')+'</div>'
+    + '<div><h3>ExKey対応待ち（'+ours.length+'件）</h3>'+(ours.map(one).join('')||'<p class="muted">ありません</p>')+'</div></div>'
     + '<p class="small muted">完了したもの '+c.req.doneCount+'件は表示していません。</p>';
 }
 function repPanel(c){
@@ -481,34 +507,38 @@ function repPanel(c){
 }
 function lab(l, t){ return t ? '<div class="lab">'+l+'</div><div class="tx">'+esc(t)+'</div>' : ''; }
 function skipPanel(c){
-  return '<p class="small muted">お客様と相談して、AI化しない・後回しにすると決めた業務です（集計には入れていません）。</p><table><tbody>'
+  return '<p class="small muted">お客様と相談のうえ、AI化しない・後回しにすると決めた業務です（集計には含めていません）。</p><table><tbody>'
     + c.skipped.map(function(r){return '<tr><td>'+esc(r.task)+'<div class="small muted">'+esc(r.cat)+'</div>'+(r.memo?'<div class="memo" onclick="this.classList.toggle(\'open\')">'+esc(r.memo)+'</div>':'')+'</td></tr>';}).join('')
     + '</tbody></table>';
 }
 
 /* ---------- 設定 ---------- */
 function openSettings(){
-  api('settings').then(function(d){ SETTINGS = JSON.parse(JSON.stringify(d.clients)); USERS = JSON.parse(JSON.stringify(d.users)); drawSettings(); document.getElementById('modal').classList.add('on'); });
+  api('settings').then(function(d){ SETTINGS = JSON.parse(JSON.stringify(d.clients)); USERS = JSON.parse(JSON.stringify(d.users)); RESIDENTS = JSON.parse(JSON.stringify(d.residents||[])); drawSettings(); document.getElementById('modal').classList.add('on'); });
 }
 function closeSettings(){ document.getElementById('modal').classList.remove('on'); }
 function drawSettings(){
   var s = '<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0;flex:1">設定</h2><button class="btn" onclick="closeSettings()">閉じる</button></div>'
     + drawUsers()
+    + drawResidents()
     + '<h3 style="margin:22px 0 6px">案件</h3>'
     + '<p class="small muted">案件を増やすときは「案件を追加」から、その案件の進捗共有シートのURLを入れてください。シートは <b>ad@exkey.jp</b> に閲覧者として共有しておく必要があります。<br>'
-    + '業務のまとまりごとに「時間でみる（今ある業務のAI化）」か「できあがりでみる（新しい仕組みづくり）」かを選べます。「自動」は、従来の時間が入っている業務を時間でみて、入っていない【追加】・新設の業務をできあがりでみます。</p>';
+    + '業務のまとまりごとに「業務効率化（削減時間で評価）」か「新規構築（進捗で評価）」かを選べます。「自動」は、従来の時間が入っている業務を業務効率化、入っていない【追加】・新設の業務を新規構築として扱います。</p>';
   SETTINGS.forEach(function(c, i){
     var loaded = DATA && DATA.clients.filter(function(x){return x.id===c.id;})[0];
     var cats = loaded && loaded.cats ? loaded.cats.map(function(x){return x.name;}) : Object.keys(c.types||{});
     s += '<div class="setc"><div class="f">'
       + fld('案件名', i, 'name', c.name) + fld('進捗共有シートのURL', i, 'url', c.url)
-      + fld('常駐メンバー', i, 'resident', c.resident) + fld('担当ディレクター', i, 'director', c.director) + '</div>';
+      + resSel(i, c.resident) + fld('担当ディレクター', i, 'director', c.director)
+      + '<div><label>契約プラン</label><select onchange="SETTINGS['+i+'].plan=this.value">'
+      + Object.keys(PLANS).map(function(k){ var p=PLANS[k]; return '<option value="'+k+'"'+((c.plan||'starter')===k?' selected':'')+'>'+p.l+'（月'+p.fee+'万円・週'+p.days+'日常駐）</option>'; }).join('')
+      + '</select></div></div>';
     if (cats.length){
       s += '<div class="catset">';
       cats.forEach(function(k){
         var v = (c.types||{})[k] || 'auto';
         s += '<div>'+esc(k)+'</div><select onchange="setType('+i+',this.dataset.k,this.value)" data-k="'+esc(k)+'">'
-          + [['auto','自動'],['cut','時間でみる'],['new','できあがりでみる']].map(function(o){return '<option value="'+o[0]+'"'+(o[0]===v?' selected':'')+'>'+o[1]+'</option>';}).join('') + '</select>';
+          + [['auto','自動'],['cut','業務効率化（削減時間）'],['new','新規構築（進捗）']].map(function(o){return '<option value="'+o[0]+'"'+(o[0]===v?' selected':'')+'>'+o[1]+'</option>';}).join('') + '</select>';
       });
       s += '</div>';
     } else s += '<p class="small muted">保存して読み込むと、業務のまとまりが出てきます。</p>';
@@ -519,7 +549,32 @@ function drawSettings(){
 }
 function fld(l, i, k, v){ return '<div><label>'+l+'</label><input value="'+esc(v||'')+'" oninput="SETTINGS['+i+'].'+k+'=this.value"></div>'; }
 function setType(i, k, v){ SETTINGS[i].types = SETTINGS[i].types || {}; if (v==='auto') delete SETTINGS[i].types[k]; else SETTINGS[i].types[k] = v; }
-function addClient(){ SETTINGS.push({id:'c'+Date.now(), name:'', url:'', resident:'', director:'', types:{}}); drawSettings(); }
+function addClient(){ SETTINGS.push({id:'c'+Date.now(), name:'', url:'', resident:'', director:'', plan:'starter', types:{}}); drawSettings(); }
+function resSel(i, cur){
+  var names = RESIDENTS.map(function(x){return x.name;});
+  if (cur && names.indexOf(cur) < 0) names.unshift(cur);
+  return '<div><label>常駐員</label><select onchange="SETTINGS['+i+'].resident=this.value"><option value="">（未設定）</option>'
+    + names.map(function(n){ return '<option'+(n===cur?' selected':'')+'>'+esc(n)+'</option>'; }).join('') + '</select></div>';
+}
+function drawResidents(){
+  var s = '<h3 style="margin:22px 0 6px">常駐員</h3><p class="small muted">お客様先に常駐するメンバーです。ここに登録すると、下の各案件で「常駐員」として選べます（2案件以上を担当する人も1回の登録でOK）。</p>'
+    + '<table class="ut"><tr><th>名前</th><th>契約形態</th><th>メールアドレス</th><th>メモ</th><th>担当案件</th><th></th></tr>';
+  RESIDENTS.forEach(function(x, i){
+    var cases = SETTINGS.filter(function(c){return c.resident && c.resident===x.name;}).map(function(c){return c.name;});
+    s += '<tr><td><input value="'+esc(x.name)+'" oninput="RESIDENTS['+i+'].name=this.value"></td>'
+      + '<td><select onchange="RESIDENTS['+i+'].kind=this.value">'+['業務委託','アルバイト','社員'].map(function(k){return '<option'+(x.kind===k?' selected':'')+'>'+k+'</option>';}).join('')+'</select></td>'
+      + '<td><input value="'+esc(x.email||'')+'" oninput="RESIDENTS['+i+'].email=this.value"></td>'
+      + '<td><input value="'+esc(x.memo||'')+'" oninput="RESIDENTS['+i+'].memo=this.value"></td>'
+      + '<td class="small">'+(cases.length?esc(cases.join('、')):'<span class="muted">—</span>')+'</td>'
+      + '<td><button class="btn" onclick="RESIDENTS.splice('+i+',1);drawSettings()">削除</button></td></tr>';
+  });
+  s += '</table><div style="display:flex;gap:8px;justify-content:space-between;margin-top:8px"><button class="btn" onclick="RESIDENTS.push({name:\'\',kind:\'業務委託\',email:\'\',memo:\'\'});drawSettings()">＋ 常駐員を追加</button>'
+    + '<button class="btn primary" onclick="saveResidents()">常駐員を保存</button></div>';
+  return s;
+}
+function saveResidents(){
+  api('saveResidents', RESIDENTS).then(function(list){ RESIDENTS = list; drawSettings(); alert('常駐員を保存しました。各案件の「常駐員」で選んで「保存して読み込み直す」を押してください。'); }).catch(function(e){ alert('保存できませんでした：'+(e&&e.message||e)); });
+}
 function delClient(i){ if (confirm('「'+(SETTINGS[i].name||'この案件')+'」をボードから外します（スプレッドシートは消えません）。よろしいですか？')){ SETTINGS.splice(i,1); drawSettings(); } }
 function drawUsers(){
   var s = '<h3 style="margin:16px 0 6px">見られる人</h3><p class="small muted">ここに入れたメールアドレスの人だけがログインできます。「管理者」は設定も変えられます。止めると、その人はすぐに見られなくなります。</p>'
