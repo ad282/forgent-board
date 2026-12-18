@@ -206,6 +206,14 @@ tr.row.hide{display:none}
 .fx{margin-top:10px}.fx summary{cursor:pointer;font-size:12.5px;color:var(--navy);font-weight:600}
 .sysc{display:grid;grid-template-columns:minmax(0,1.3fr) 1fr 42px;gap:10px;align-items:center;font-size:13px;margin:5px 0}
 .sysc .sn2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sysc b{text-align:right;color:var(--purple)}
+.actpill{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:var(--blue);border-radius:999px;padding:0 8px;vertical-align:1px;white-space:nowrap}
+.actmark{border:2px solid var(--blue);border-radius:4px;padding:0 4px;color:var(--blue);font-weight:700}
+tr.row.act td{background:#eef4ff;border-top:2px solid var(--blue);border-bottom:2px solid var(--blue)}
+tr.row.act td:first-child{border-left:2px solid var(--blue)}tr.row.act td:last-child{border-right:2px solid var(--blue)}
+.todo li.act{border:2px solid var(--blue);background:#eef4ff;border-radius:8px;padding:7px 8px;margin:4px 0}
+.actbox{border:2px solid var(--blue);background:#f3f7ff;border-radius:10px;padding:10px 14px;margin:10px 0 4px}
+.actbox .ah{font-weight:700;color:var(--blue);margin-bottom:4px}.actbox .ai{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:3px 0;font-size:13px}
+.actbox .lb{font-size:11px;font-weight:700;background:var(--blue-l);color:#1d4fa8;border-radius:999px;padding:0 8px}
 </style>
 </head>
 <body>
@@ -447,6 +455,8 @@ function card(c){
   var f = [p.l+'（週'+p.days+'日）'];
   if (c.rep) f.push('今月の訪問 '+c.rep.monthDays+'/'+(p.days*4)+'日');
   if (c.rep && c.rep.lastDate) f.push('最終 '+md(c.rep.lastDate));
+  var nA = ((c.cut&&c.cut.rows)||[]).concat((c.neu&&c.neu.rows)||[]).filter(isActive).length;
+  if (nA) f.unshift('<span class="actpill">取り組み中 '+nA+'件</span>');
   if (c.req) f.push('返事待ち '+c.req.waitingCustomer+'件');
   if (c.resident) f.push('担当 '+esc(c.resident));
   s += '<div class="foot">'+f.join('<span class="sep">｜</span>')+'</div>';
@@ -515,18 +525,24 @@ function cutPanel(c){
   var t = c.cut.total;
   var s = '<p class="small muted" style="margin:0 0 8px">業務のまとまりごとに、1か月の作業時間がどれだけ縮んだかを並べています。数字の確かさ：'
     + ['measured','felt','estimate','unknown'].map(function(k){return '<span class="chip '+k+'">'+BASIS[k]+' '+(t.basisCount[k]||0)+'</span> ';}).join('') + '</p>';
+  var act = c.cut.rows.filter(isActive);
+  if (act.length){
+    s += '<div class="actbox"><div class="ah">いま取り組んでいる業務 <b>'+act.length+'件</b></div>'
+      + act.map(function(r){ var pl = PLAIN[r.stage]||['作業中']; return '<div class="ai"><span class="lb">'+pl[0]+'</span><b>'+esc(r.task)+'</b><span class="muted small">'+esc(sysName(r.cat))+'</span></div>'; }).join('') + '</div>';
+  }
   s += '<div class="cats">';
   c.cut.cats.forEach(function(b, i){
     s += '<div class="catc"><div class="ct"><b>'+esc(b.name)+'</b><span>毎月 '+h(b.saved)+'h 減 ・ 目標の '+pct(b.progress)+'</span></div>'+shrink(b)+'</div>';
   });
   s += '</div>';
-  s += '<h3 style="margin-top:18px">業務ごとの一覧 <span class="small muted">（まとまりの行を押すと開きます）</span></h3>';
+  s += '<h3 style="margin-top:18px">業務ごとの一覧 <span class="small muted">（まとまりの行を押すと開閉。<span class="actmark">青い枠</span>が取り組み中）</span></h3>';
   s += '<div style="overflow-x:auto"><table><thead><tr><th>業務</th><th class="n">AI化前</th><th class="n">いま</th><th class="n">AI化後の目標</th><th class="n">減らせた</th><th class="n">目標まで</th><th>目標の何%</th><th>確かさ</th><th class="hide-sp">状態</th></tr></thead><tbody>';
   c.cut.cats.forEach(function(b, i){
-    s += '<tr class="cat" onclick="toggleCat('+i+')"><td>▸ '+esc(b.name)+' <span class="small muted">'+b.rows+'業務</span></td><td class="n">'+h(b.before)+'</td><td class="n">'+h(b.now)+'</td><td class="n">'+h(b.after)+'</td><td class="n">'+h(b.saved)+'</td><td class="n">'+h(b.gap)+'</td><td><div class="pbar"><i style="width:'+pct(b.progress)+'"></i></div></td><td></td><td class="hide-sp"></td></tr>';
+    var nAct = c.cut.rows.filter(function(r){return r.cat===b.name && isActive(r);}).length;
+    s += '<tr class="cat" onclick="toggleCat('+i+')"><td>▸ '+esc(b.name)+' <span class="small muted">'+b.rows+'業務</span>'+(nAct?' <span class="actpill">取り組み中 '+nAct+'</span>':'')+'</td><td class="n">'+h(b.before)+'</td><td class="n">'+h(b.now)+'</td><td class="n">'+h(b.after)+'</td><td class="n">'+h(b.saved)+'</td><td class="n">'+h(b.gap)+'</td><td><div class="pbar"><i style="width:'+pct(b.progress)+'"></i></div></td><td></td><td class="hide-sp"></td></tr>';
     c.cut.rows.filter(function(r){return r.cat===b.name;}).forEach(function(r){
       var bk = basisKey(r.basis);
-      s += '<tr class="row hide cat-'+i+'"><td>'+esc(r.task)+(r.memo?'<div class="memo" onclick="this.classList.toggle(\'open\')">'+esc(r.memo)+'</div>':'')+'</td>'
+      s += '<tr class="row'+(nAct?'':' hide')+(isActive(r)?' act':'')+' cat-'+i+'"><td>'+(isActive(r)?'<span class="actpill">取り組み中</span> ':'')+esc(r.task)+(r.memo?'<div class="memo" onclick="this.classList.toggle(\'open\')">'+esc(r.memo)+'</div>':'')+'</td>'
         + '<td class="n">'+(r.known?h(r.before):'—')+'</td><td class="n">'+(r.known?h(r.now==null?r.before:r.now):'—')+'</td><td class="n">'+(r.known?h(r.after==null?(r.now==null?r.before:r.now):r.after):'—')+'</td>'
         + '<td class="n">'+(r.known?h(r.saved):'—')+'</td><td class="n">'+(r.known?h(r.gap):'—')+'</td>'
         + '<td><div class="pbar"><i style="width:'+pct(r.progress)+'"></i></div></td>'
@@ -547,6 +563,8 @@ var MILES = [
   ['使い始めた', ['parallel','done']],
   ['完成', ['done']]
 ];
+var ACTIVE = ['study','plan','doing','proto','parallel'];
+function isActive(r){ return ACTIVE.indexOf(r.stage)>=0; }
 function sysName(n){ return String(n).replace(/^\s*\d+\s*[\.．、]\s*/, ''); }
 function systemsOf(n){
   return n.cats.map(function(b){
@@ -576,10 +594,11 @@ function sysCard(y){
   var next = y.reached < MILES.length ? MILES[y.reached][0] : '';
   s += '<div class="hs">'+(next ? '全'+N+'機能のうち「'+next+'」まで来ているのは <b>'+y.miles[y.reached].k+'機能</b>。全部そろうと次の段階に進みます。' : 'すべての機能が完成しています。')
     + (y.wait ? ' お客様の返事待ちで止まっている機能が'+y.wait+'つあります。' : '') + '</div>';
-  s += '<details class="fx"><summary>機能ごとの状態を見る（'+N+'）</summary><ul class="todo">';
+  var na = y.rows.filter(isActive).length;
+  s += '<details class="fx"'+(na?' open':'')+'><summary>機能ごとの状態を見る（'+N+'）'+(na?' <span class="actpill">取り組み中 '+na+'</span>':'')+'</summary><ul class="todo">';
   y.rows.forEach(function(r){
     var pl = PLAIN[r.stage] || ['これから','todo'];
-    s += '<li class="td-'+pl[1]+'"><span class="mk"></span><div><div class="t">'+esc(r.task)+'</div>'
+    s += '<li class="td-'+pl[1]+(isActive(r)&&r.stage!=='parallel'?' act':'')+'"><span class="mk"></span><div><div class="t">'+esc(r.task)+'</div>'
       + (r.memo?'<div class="memo" onclick="this.classList.toggle(\'open\')">'+esc(r.memo)+'</div>':'')+'</div><span class="lb">'+pl[0]+'</span></li>';
   });
   return s + '</ul></details></div>';
