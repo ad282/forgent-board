@@ -179,6 +179,16 @@ tr.row.hide{display:none}
 .cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
 .catc{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.catc .ct{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:13px}.catc .ct span{font-size:12px;color:var(--sub);white-space:nowrap}
 @media(max-width:760px){.hero{grid-template-columns:1fr}.mini{grid-template-columns:1fr 1fr}.hv b{font-size:32px}}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:12px;margin-top:8px}
+.thm .tt{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}.thm .tt span{font-size:12.5px;color:var(--sub)}.thm .tt span b{color:var(--green)}
+.gb2{height:8px;border-radius:4px;background:var(--gray-l);overflow:hidden;margin:6px 0 8px}.gb2 i{display:block;height:100%;background:var(--green)}
+.todo{list-style:none;margin:0;padding:0}.todo li{display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:start;border-top:1px solid var(--line);padding:7px 0;font-size:13px}
+.todo .mk{width:14px;height:14px;border-radius:50%;border:2px solid var(--gray);margin-top:3px}
+.todo .lb{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 9px;white-space:nowrap}
+.td-ok .mk{background:var(--green);border-color:var(--green)}.td-ok .lb{background:var(--green-l);color:#106845}.td-ok .t{color:var(--sub)}
+.td-go .mk{border-color:var(--blue);background:linear-gradient(90deg,var(--blue) 50%,#fff 50%)}.td-go .lb{background:var(--blue-l);color:#1d4fa8}
+.td-todo .lb{background:var(--gray-l);color:var(--sub)}
+.td-wait .mk{border-color:var(--amber)}.td-wait .lb{background:var(--amber-l);color:#7a5400}
 </style>
 </head>
 <body>
@@ -352,7 +362,7 @@ function steps(n){
   var seg = function(k, l){ return k ? '<span class="sg"><b>'+k+'</b>'+l+'</span>' : ''; };
   return '<div class="newline"><div class="nb">'
     + '<i class="d" style="width:'+(done/n.count*100)+'%"></i><i class="u" style="width:'+(use/n.count*100)+'%"></i><i class="p" style="width:'+(proto/n.count*100)+'%"></i><i class="m" style="width:'+(mid/n.count*100)+'%"></i>'
-    + '</div><div class="ns">'+seg(done,'件 完成')+seg(use,'件 使い始め')+seg(proto,'件 試作中')+seg(mid,'件 準備・開発中')+seg(rest,'件 これから')+'</div></div>';
+    + '</div><div class="ns">'+seg(done,'個 終わった')+seg(use,'個 使い始めた')+seg(proto,'個 試作できた')+seg(mid,'個 作業中')+seg(rest,'個 これから')+'</div></div>';
 }
 
 /* ---------- 全体 ---------- */
@@ -376,7 +386,7 @@ function renderHome(){
     + '<div class="hs">目標は、毎月の作業を <b>'+h(T.before)+'h → '+h(T.after)+'h</b> にすること（'+h(T.target)+'h 減らす）。あと '+h(Math.max(0,T.now-T.after))+'h です。</div></div>'
     + '<div class="hr">'+shrink(T, true)+'</div></div>';
   html += '<div class="grid mini">'
-    + mini('新しく作っている仕組み', newDone+' / '+newCnt+' 件', '完成した数')
+    + mini('新しい仕組みづくり', newDone+' / '+newCnt+' 個', 'やることのうち終わった数')
     + mini('お客様の返事待ち', wait+' 件', '多いほど作業が止まりやすい')
     + mini('今月の訪問', mDays+' 日', '契約上の目安 '+planDays+'日')
     + mini('契約', cs.length+'社・月'+fee+'万円', '税抜')
@@ -395,7 +405,7 @@ function howto(){
    + '<dt>AI化前・いま・AI化後の目標</dt><dd>1か月にその作業へかかる時間です。<b>AI化前</b>＝もともとの時間、<b>いま</b>＝今のやり方での時間、<b>AI化後の目標</b>＝キックオフで決めた、AI化が終わったときに目指す時間。棒が短くなるほど作業が減っています。</dd>'
    + '<dt>削減時間</dt><dd>AI化前 − いま。すでに減らせた時間です。</dd>'
    + '<dt>目標の何%</dt><dd>減らせた時間 ÷ 減らす予定の時間（AI化前 − AI化後の目標）。</dd>'
-   + '<dt>新しく作っている仕組み</dt><dd>ダッシュボードなど、もともと無かったものづくり。時間ではなく「何件できたか」で見ます。</dd>'
+   + '<dt>新しい仕組みづくり</dt><dd>ダッシュボードなど、もともと無かったものを作る作業。時間ではなく、テーマごとの「やること」がいくつ終わったかで見ます。</dd>'
    + '</dl></div><div><dl>'
    + '<dt>状況の色</dt><dd><span class="st st-red"><i></i>要対応</span> 2週間以上訪問がない・期限切れの確認がある　<span class="st st-amber"><i></i>気になる点あり</span> お客様の返事待ちが多い など　<span class="st st-ok"><i></i>順調</span> 問題なし</dd>'
    + '<dt>数字の確かさ</dt><dd><span class="chip measured">実測</span> 測った数字　<span class="chip felt">体感</span> ご担当者の感覚　<span class="chip estimate">見込み</span> 想定。実測が出たら入れ替えます。</dd>'
@@ -415,7 +425,7 @@ function card(c){
   }
   if (hasNew(c)){
     var n = c.neu;
-    s += '<div class="sec"><div class="lead">新しい仕組み <b>'+n.count+'件中 '+n.done+'件</b> 完成</div>'+steps(n)+'</div>';
+    s += '<div class="sec"><div class="lead">新しい仕組みづくり：やること <b>'+n.count+'個中 '+n.done+'個</b> 終わった</div>'+steps(n)+'</div>';
   }
   var f = [p.l+'（週'+p.days+'日）'];
   if (c.rep) f.push('今月の訪問 '+c.rep.monthDays+'/'+(p.days*4)+'日');
@@ -453,7 +463,7 @@ function renderDetail(c){
   }
   if (hasNew(c)){
     var n = c.neu;
-    s += '<div class="card"><div class="hk">新しく作っている仕組み</div><div class="hv"><b>'+n.done+'</b> / '+n.count+' 件 完成</div>'+steps(n)
+    s += '<div class="card"><div class="hk">新しく作っている仕組み</div><div class="hv">やること '+n.count+'個のうち <b>'+n.done+'</b> 個 終わった</div>'+steps(n)
       + (n.expectHours>0?'<div class="hs">できあがると毎月 約'+h(n.expectHours)+'時間 減る見込み（上の削減時間には入れていません）</div>':'')+'</div>';
   }
   var info = [];
@@ -469,7 +479,7 @@ function renderDetail(c){
     + '</div></div>';
   var tabs = [];
   if (hasCut(c)) tabs.push(['cut','業務ごとの削減時間']);
-  if (hasNew(c)) tabs.push(['new','新しい仕組みの進み具合']);
+  if (hasNew(c)) tabs.push(['new','新しい仕組みづくりのやること']);
   tabs.push(['req','お客様への確認・宿題']);
   tabs.push(['rep','訪問の記録']);
   if (c.skipped && c.skipped.length) tabs.push(['skip','やらないと決めた業務']);
@@ -511,28 +521,27 @@ function cutPanel(c){
 }
 function hb(l, v, max, col){ return '<div class="hbar"><span class="muted">'+l+'</span><div><div class="t" style="width:'+Math.max(0.5, v/max*100)+'%;background:'+col+'"></div></div><span class="n">'+h(v)+'h</span></div>'; }
 function toggleCat(i){ document.querySelectorAll('.cat-'+i).forEach(function(e){ e.classList.toggle('hide'); }); }
+/* やることの状態を、ふつうの言葉で */
+var PLAIN = {done:['終わった','ok'], parallel:['使い始めた','ok'], proto:['試作できた','go'], doing:['作業中','go'], plan:['やり方を決めた','go'], study:['調べている','go'], todo:['これから','todo'], wait:['お客様の返事待ち','wait']};
 function newPanel(c){
   var n = c.neu;
-  var s = '<div class="three">'
-    + '<div class="card"><div class="small muted">完成・運用中</div><div class="big">'+n.done+'<small>/ '+n.count+'件</small></div></div>'
-    + '<div class="card"><div class="small muted">試作・テスト／並行稼働</div><div class="big">'+(n.stages.proto+n.stages.parallel)+'<small>件</small></div></div>'
-    + '<div class="card"><div class="small muted">進捗率</div><div class="big">'+pct(n.progress)+'</div><div class="small muted">段階ごとの目安（方針決定25%・開発中45%・試作70%・並行稼働85%・完成100%）の平均</div></div></div>';
-  if (n.expectHours > 0) s += '<p class="small" style="margin:4px 0 10px">参考：これらが完成して使われると、月およそ <b>'+h(n.expectHours)+'時間</b> の業務時間を削減できる見込みです（キックオフ時の想定。「削減時間」の集計には含めていません）。</p>';
-  s += stagebar(n.stages, n.count);
-  if (n.cats.length > 1){
-    s += '<h3 style="margin-top:16px">テーマごと</h3><table><thead><tr><th>テーマ</th><th class="n">件数</th><th class="n">完成</th><th>進捗率</th></tr></thead><tbody>';
-    n.cats.forEach(function(b){ s += '<tr><td>'+esc(b.name)+'</td><td class="n">'+b.count+'</td><td class="n">'+b.done+'</td><td><div class="pbar"><i style="width:'+pct(b.progress)+'"></i></div> <span class="small muted">'+pct(b.progress)+'</span></td></tr>'; });
-    s += '</tbody></table>';
-  }
-  s += '<h3 style="margin-top:16px">段階ごとの一覧</h3><div class="stages">';
-  STAGE_ORDER.forEach(function(k){
-    var rs = n.rows.filter(function(r){return r.stage===k;});
-    if (!rs.length) return;
-    s += '<div class="card stg"><h3><span class="dot" style="background:'+STAGE[k].c+'"></span>'+STAGE[k].l+' <span class="muted small">'+rs.length+'件</span></h3>';
-    rs.forEach(function(r){ s += '<div class="it"><div class="t">'+esc(r.task)+'</div><div class="c">'+esc(r.cat)+'・'+esc(r.status||'')+'</div>'+(r.memo?'<div class="memo" onclick="this.classList.toggle(\'open\')">'+esc(r.memo)+'</div>':'')+'</div>'; });
-    s += '</div>';
+  var s = '<p style="margin:0 0 4px">ここでは、もともと無かった仕組み（ダッシュボードなど）を作る作業を、<b>テーマごとの「やること」</b>に分けて並べています。'
+    + '「終わった」「使い始めた」がそろえば、そのテーマは完了です。</p>';
+  if (n.expectHours > 0) s += '<p class="small muted" style="margin:0 0 10px">できあがって使われると、毎月およそ '+h(n.expectHours)+'時間 の作業が減る見込みです（キックオフ時の想定。上の削減時間には入れていません）。</p>';
+  s += '<div class="themes">';
+  n.cats.forEach(function(b){
+    var rs = n.rows.filter(function(r){return r.cat===b.name;});
+    var fin = rs.filter(function(r){return r.stage==='done'||r.stage==='parallel';}).length;
+    s += '<div class="card thm"><div class="tt"><b>'+esc(b.name)+'</b><span>やること '+rs.length+'個のうち <b>'+fin+'個</b> 終わった</span></div>'
+      + '<div class="gb2"><i style="width:'+(rs.length?fin/rs.length*100:0)+'%"></i></div><ul class="todo">';
+    rs.forEach(function(r){
+      var pl = PLAIN[r.stage] || ['これから','todo'];
+      s += '<li class="td-'+pl[1]+'"><span class="mk"></span><div><div class="t">'+esc(r.task)+'</div>'
+        + (r.memo?'<div class="memo" onclick="this.classList.toggle(\'open\')">'+esc(r.memo)+'</div>':'')+'</div><span class="lb">'+pl[0]+'</span></li>';
+    });
+    s += '</ul></div>';
   });
-  return s + '</div>';
+  return s + '</div><p class="small muted">状態はスプレッドシートの「状態」列から読んでいます（完了→終わった、並行稼働→使い始めた、試作完了・テスト→試作できた、作業中→作業中、方針決定→やり方を決めた、調査→調べている、先方待ち→お客様の返事待ち）。</p>';
 }
 function reqPanel(c){
   if (!c.req) return '<p class="muted">「依頼・確認事項」タブが見つかりませんでした。</p>';
