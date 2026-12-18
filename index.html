@@ -320,7 +320,7 @@ function load(force){
     document.getElementById('reBtn').hidden = false;
     document.getElementById('outBtn').hidden = !!window.__MOCK__;
     document.getElementById('setBtn').hidden = !(ME && ME.admin);
-    document.getElementById('me').textContent = ME ? ME.name + ' さん' : '';
+    document.getElementById('me').textContent = ME ? ME.name + ' さん' + (ME.resident ? '（常駐員）' : '') : '';
     var t = new Date(d.at);
     document.getElementById('at').textContent = '読み込み '+(t.getMonth()+1)+'/'+t.getDate()+' '+('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2);
     route();
@@ -391,8 +391,10 @@ function steps(n){
 }
 
 /* ---------- 全体 ---------- */
+function isRes(){ return !!(ME && ME.resident); }
 function renderHome(){
   var cs = DATA.clients;
+  if (isRes() && !cs.length){ document.getElementById('app').innerHTML = '<div class="card" style="margin-top:20px"><b>'+esc(ME.name)+' さんの担当案件がまだ設定されていません。</b><p class="muted">管理者が「設定 → 案件」で常駐員に '+esc(ME.name)+' さんを選ぶと、ここに表示されます。</p></div>'; return; }
   var newPctSum=0, T = {before:0, now:0, after:0, saved:0, target:0}, newCnt=0, newDone=0, wait=0, mDays=0, fee=0, planDays=0, cnt={red:0,amber:0,ok:0};
   cs.forEach(function(c){
     var p = planOf(c); fee += p.fee; planDays += p.days*4;
@@ -404,7 +406,7 @@ function renderHome(){
     if (c.rep) mDays+=c.rep.monthDays;
   });
   var html = '<div class="hero card">'
-    + '<div class="hl"><div class="hk">AIで減らせた作業時間（全'+cs.length+'社の合計）</div>'
+    + '<div class="hl"><div class="hk">AIで減らせた作業時間（'+(isRes()?esc(ME.name)+' さんの担当 '+cs.length+'社':'全'+cs.length+'社')+'の合計）</div>'
     + '<div class="hv">毎月 <b>'+h(T.saved)+'</b> 時間</div>'
     + '<div class="hs">1年で '+h(T.saved*12)+'時間。1日8時間で数えると、年に約 '+Math.round(T.saved*12/8)+'日分の作業がなくなる計算です。</div>'
     + goalBar(T.target ? T.saved/T.target : 0)
@@ -414,7 +416,7 @@ function renderHome(){
     + mini('新しい仕組みづくり', newCnt ? Math.round(newPctSum/newCnt*100)+'%' : '—', '完成までの進み具合（全機能の平均）')
     + mini('お客様の返事待ち', wait+' 件', '多いほど作業が止まりやすい')
     + mini('今月の訪問', mDays+' 日', '契約上の目安 '+planDays+'日')
-    + mini('契約', cs.length+'社・月'+fee+'万円', '税抜')
+    + (isRes() ? mini('担当している会社', cs.length+'社', '自分が常駐員の案件だけ表示しています') : mini('契約', cs.length+'社・月'+fee+'万円', '税抜'))
     + '</div>';
   html += '<div class="sumline"><h2>会社ごとの状況</h2><span class="st st-red"><i></i>要対応 '+cnt.red+'</span><span class="st st-amber"><i></i>気になる点あり '+cnt.amber+'</span><span class="st st-ok"><i></i>順調 '+cnt.ok+'</span><span class="muted small">カードを押すと中身が見られます</span></div>';
   var order = {red:0, amber:1, ok:2};
@@ -434,7 +436,7 @@ function howto(){
    + '</dl></div><div><dl>'
    + '<dt>状況の色</dt><dd><span class="st st-red"><i></i>要対応</span> 2週間以上訪問がない・期限切れの確認がある　<span class="st st-amber"><i></i>気になる点あり</span> お客様の返事待ちが多い など　<span class="st st-ok"><i></i>順調</span> 問題なし</dd>'
    + '<dt>数字の確かさ</dt><dd><span class="chip measured">実測</span> 測った数字　<span class="chip felt">体感</span> ご担当者の感覚　<span class="chip estimate">見込み</span> 想定。実測が出たら入れ替えます。</dd>'
-   + '<dt>契約プラン</dt><dd>スターター 月15万円（週1日）／グロース 月30万円（週2日）／スケール 月50万円（週4日）。1日5時間。</dd>'
+   + (isRes() ? '<dt>契約プラン</dt><dd>スターター 週1日／グロース 週2日／スケール 週4日（1日5時間）。</dd>' : '<dt>契約プラン</dt><dd>スターター 月15万円（週1日）／グロース 月30万円（週2日）／スケール 月50万円（週4日）。1日5時間。</dd>')
    + '<dt>数字の出どころ</dt><dd>常駐員が更新する各社の「進捗共有シート」を自動で読んでいます。直すときはシートを直してください。</dd>'
    + '</dl></div></div></details>';
 }
@@ -494,7 +496,7 @@ function renderDetail(c){
       + (n.expectHours>0?'<div class="hs">できあがると毎月 約'+h(n.expectHours)+'時間 減る見込み（上の削減時間には入れていません）</div>':'')+'</div>';
   }
   var info = [];
-  info.push(['契約', p.l+'（月'+p.fee+'万円・週'+p.days+'日）']);
+  info.push(['契約', p.l+(isRes()?'':'（月'+p.fee+'万円・週'+p.days+'日）')+(isRes()?'（週'+p.days+'日）':'')]);
   if (c.resident) info.push(['常駐員', esc(c.resident)]);
   if (c.director) info.push(['ディレクター', esc(c.director)]);
   if (c.rep) info.push(['今月の訪問', c.rep.monthDays+'日 ／ 目安 '+(p.days*4)+'日']);
@@ -686,7 +688,7 @@ function resSel(i, cur){
     + names.map(function(n){ return '<option'+(n===cur?' selected':'')+'>'+esc(n)+'</option>'; }).join('') + '</select></div>';
 }
 function drawResidents(){
-  var s = '<h3 style="margin:22px 0 6px">常駐員</h3><p class="small muted">お客様先に常駐するメンバーです。ここに登録すると、下の各案件で「常駐員」として選べます（2案件以上を担当する人も1回の登録でOK）。</p>'
+  var s = '<h3 style="margin:22px 0 6px">常駐員</h3><p class="small muted">お客様先に常駐するメンバーです。ここに登録すると、下の各案件で「常駐員」として選べます（2案件以上を担当する人も1回の登録でOK）。<br><b>メールアドレスを入れると、その人もボードにログインでき、自分が常駐員になっている案件だけが見られます</b>（金額は表示されません）。「見られる人」にも登録されている人は、そちらの権限が優先です。</p>'
     + '<table class="ut"><tr><th>名前</th><th>契約形態</th><th>メールアドレス</th><th>メモ</th><th>担当案件</th><th></th></tr>';
   RESIDENTS.forEach(function(x, i){
     var cases = SETTINGS.filter(function(c){return c.resident && c.resident===x.name;}).map(function(c){return c.name;});
