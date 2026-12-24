@@ -132,6 +132,12 @@ tr.row.hide{display:none}
 .setc .f{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .setc label{font-size:12px;color:var(--sub)}
 .catset{display:grid;grid-template-columns:1fr 180px;gap:6px 10px;align-items:center;margin-top:8px;font-size:13px}
+/* 業務ごとの一覧：見出し行を固定（広い画面は上の帯のすぐ下、狭い画面は表の枠の中でスクロール） */
+.fixhd thead th{position:sticky;top:var(--hh,52px);z-index:5;box-shadow:inset 0 -1px 0 var(--line),-2px 0 0 #fafbfc,2px 0 0 #fafbfc}
+@media (max-width:900px){
+  .fixhd{overflow:auto;max-height:calc(100vh - var(--hh,52px) - 16px)}
+  .fixhd thead th{top:0}
+}
 @media (max-width:820px){
   .kpis{grid-template-columns:1fr 1fr}.howto .cols,.two,.three{grid-template-columns:1fr}
   main{padding:14px}.clients{grid-template-columns:1fr}
@@ -329,6 +335,13 @@ function load(force){
     document.getElementById('app').innerHTML = '<div class="err">読み込みに失敗しました：'+esc(e && e.message || e)+'</div>';
   });
 }
+/* 上の帯の高さ（折り返しで変わる）を見出し固定の位置に使う */
+(function(){
+  var hd = document.querySelector('header');
+  function set(){ document.documentElement.style.setProperty('--hh', (Math.floor(hd.getBoundingClientRect().height) - 1) + 'px'); }
+  set();
+  if (window.ResizeObserver) new ResizeObserver(set).observe(hd); else window.addEventListener('resize', set);
+})();
 function go(id){ location.hash = id ? 'c='+encodeURIComponent(id) : ''; }
 window.addEventListener('hashchange', route);
 function route(){
@@ -538,7 +551,7 @@ function cutPanel(c){
   });
   s += '</div>';
   s += '<h3 style="margin-top:18px">業務ごとの一覧 <span class="small muted">（まとまりの行を押すと開閉。<span class="actmark">青い枠</span>が取り組み中）</span></h3>';
-  s += '<div style="overflow-x:auto"><table><thead><tr><th>業務</th><th class="n">AI化前</th><th class="n">いま</th><th class="n">AI化後の目標</th><th class="n">減らせた</th><th class="n">目標まで</th><th>目標の何%</th><th>確かさ</th><th class="hide-sp">状態</th></tr></thead><tbody>';
+  s += '<div class="fixhd"><table><thead><tr><th>業務</th><th class="n">AI化前</th><th class="n">いま</th><th class="n">AI化後の目標</th><th class="n">減らせた</th><th class="n">目標まで</th><th>目標の何%</th><th>確かさ</th><th class="hide-sp">状態</th></tr></thead><tbody>';
   c.cut.cats.forEach(function(b, i){
     var nAct = c.cut.rows.filter(function(r){return r.cat===b.name && isActive(r);}).length;
     s += '<tr class="cat" onclick="toggleCat('+i+')"><td>▸ '+esc(b.name)+' <span class="small muted">'+b.rows+'業務</span>'+(nAct?' <span class="actpill">取り組み中 '+nAct+'</span>':'')+'</td><td class="n">'+h(b.before)+'</td><td class="n">'+h(b.now)+'</td><td class="n">'+h(b.after)+'</td><td class="n">'+h(b.saved)+'</td><td class="n">'+h(b.gap)+'</td><td><div class="pbar"><i style="width:'+pct(b.progress)+'"></i></div></td><td></td><td class="hide-sp"></td></tr>';
